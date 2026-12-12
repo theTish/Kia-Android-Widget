@@ -11,15 +11,33 @@
 # the checkout, not /home/opc/bin - so scp it after editing.
 set -euo pipefail
 
+# One checkout, one container per car. With no argument this deploys Lee's
+# EV6 exactly as it always has (kia-api on :5000, kia.env). A second car gets
+# its own name, so its own env file (its own Kia login and SECRET_KEY), its own
+# container and image (so a rollback of one never touches the other), and its
+# own loopback port behind its own nginx server block:
+#
+#   kia-deploy.sh          -> kia-api      :5000  /home/opc/kia.env
+#   kia-deploy.sh ev9      -> kia-api-ev9  :5001  /home/opc/kia-ev9.env
+#
+# Add a car by adding a line to the case below; ports are fixed here rather
+# than derived so that one never moves under nginx.
+INSTANCE="${1:-}"
+case "$INSTANCE" in
+  "")  PORT=5000 ;;
+  ev9) PORT=5001 ;;
+  *)   echo "FATAL: unknown instance '$INSTANCE' (add it to kia-deploy.sh)"; exit 1 ;;
+esac
+SUFFIX="${INSTANCE:+-$INSTANCE}"
+
 REPO=/home/opc/kia-android-widget
-ENV_FILE=/home/opc/kia.env
-NAME=kia-api
-IMAGE=kia-api
-PORT=5000
-LOG=/home/opc/kia-deploy.log
+ENV_FILE=/home/opc/kia${SUFFIX}.env
+NAME=kia-api${SUFFIX}
+IMAGE=kia-api${SUFFIX}
+LOG=/home/opc/kia-deploy${SUFFIX}.log
 
 exec > >(tee -a "$LOG") 2>&1
-echo "=== $(date -Is) deploy starting ==="
+echo "=== $(date -Is) deploy $NAME starting ==="
 
 # Refuse rather than come up misconfigured: without the env file the app starts
 # happily and then 503s on every request with no credentials.

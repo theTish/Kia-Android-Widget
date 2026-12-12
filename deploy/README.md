@@ -82,6 +82,47 @@ KIA_KEEPALIVE_SECONDS=300
 so the app re-logs-in about once a day. Leave it unset on Vercel, where the
 process does not live long enough for it to mean anything.
 
+## A second car
+
+Each car runs as its own container from the same checkout, so a second Kia
+account never shares a login, a token, a rate-limit cooldown or a `SECRET_KEY`
+with the first. `kia-deploy.sh` takes an instance name; with none it deploys
+the EV6 exactly as before.
+
+| Instance | Container | Port | Secrets | Public URL |
+|----------|-----------|------|---------|------------|
+| (none) | `kia-api` | 5000 | `/home/opc/kia.env` | `https://kia.tishman.ca` |
+| `ev9` | `kia-api-ev9` | 5001 | `/home/opc/kia-ev9.env` | `https://ev9.tishman.ca` |
+
+One-time setup for `ev9`:
+
+1. Create `/home/opc/kia-ev9.env` (`chmod 600`) with the owner's own Kia
+   login and a fresh secret - never copy the EV6's `SECRET_KEY`, or either
+   phone could drive either car:
+   ```
+   KIA_USERNAME=...
+   KIA_PASSWORD=...
+   KIA_PIN=...
+   SECRET_KEY=<python3 -c "import secrets; print(secrets.token_urlsafe(32))">
+   KIA_REGION=2
+   BATTERY_CAPACITY_KWH=99.8   # EV9 Long Range; 76.1 for Standard Range
+   KIA_KEEPALIVE_SECONDS=300
+   ```
+2. Copy the updated deploy script to the host (see Deploy), then run
+   `/home/opc/bin/kia-deploy.sh ev9`.
+3. Add a proxied `ev9` DNS record in Cloudflare pointing at the box, as
+   `kia` does.
+4. Install `deploy/nginx-kia-ev9.conf` next to the existing kia config,
+   `sudo nginx -t && sudo systemctl reload nginx`, then issue the cert and
+   uncomment its :443 block as the file explains.
+5. `curl https://ev9.tishman.ca/health`, then point the owner's phone at
+   that URL with the new `SECRET_KEY`.
+
+The first command will likely ask for Kia's emailed/texted code; that goes to
+the car's owner, not to Lee, so have them on hand. Deploying one instance
+never restarts the other - but both run the same `main`, so a server change
+ships to the second car the next time its deploy is run.
+
 ## Why one gunicorn worker
 
 Each worker is a separate process with its own `VehicleManager`, token and
